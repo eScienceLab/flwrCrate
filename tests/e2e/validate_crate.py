@@ -26,9 +26,9 @@ def main():
 
     crate_dir = Path(path).parent
     ro_crate = validate(crate_dir, "ro-crate-1.2")
-    # Process Run Crate 0.5 inherits RO-Crate 1.1 checks that clash with a 1.2
-    # crate; the RO-Crate 1.2 check above already covers the base rules.
-    process_run = validate(crate_dir, "process-run-crate-0.5",
+    # Process Run Crate 0.6 also inherits RO-Crate 1.3 checks, which a 1.2
+    # crate can't meet; the RO-Crate 1.2 check above already covers the base rules.
+    process_run = validate(crate_dir, "process-run-crate-0.6",
                            disable_inherited_profiles_issue_reporting=True)
     ro_crate_ok = ro_crate.passed() and not ro_crate.extra_checks
     process_run_ok = process_run.passed() and not process_run.extra_checks

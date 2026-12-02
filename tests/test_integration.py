@@ -14,6 +14,11 @@ from flwrcrate import FLCrateTracker
 from tests.conftest import FakeContext, FakeResult, FedAvg
 
 
+@pytest.fixture(autouse=True)
+def skip_validation(monkeypatch):
+    """Validating each crate takes seconds, and test_validation.py covers it."""
+    monkeypatch.setattr(FLCrateTracker, "_validate", lambda self: None)
+
 def _graph(out_dir):
     data = json.loads((out_dir / "ro-crate-metadata.json").read_text())
     return {e["@id"]: e for e in data["@graph"]}
