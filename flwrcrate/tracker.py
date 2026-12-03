@@ -19,7 +19,8 @@ Usage (inside server_app.py):
         )
         torch.save(result.arrays.to_torch_state_dict(), "final_model.pt")
         tracker.record_result(result, model_path="final_model.pt")
-    # On clean exit, output_dir itself becomes the RO-Crate.
+    # On clean exit, output_dir itself becomes the RO-Crate. With the `validate`
+    # extra installed, the crate is then checked with rocrate-validator.
 """
 
 import json
@@ -49,7 +50,12 @@ _OS_CLUTTER = {".DS_Store", "Thumbs.db", "desktop.ini"}
 class FLCrateTracker:
     def __init__(self, context, strategy, output_dir=None,
                  pyproject_path="pyproject.toml", app_name=None,
-                 author=None, license=None, agent=None):
+                 author=None, license=None, agent=None, validation="required"):
+        if validation not in ("required", "recommended", None):
+            raise ValueError(
+                f'validation must be "required", "recommended" or None, not {validation!r}'
+            )
+        self.validation = validation
         self.output_dir = Path(output_dir) if output_dir else (Path.cwd() / "flwrcrate-ro-crate")
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.pyproject_path = pyproject_path
@@ -222,6 +228,23 @@ class FLCrateTracker:
                 "such as data or secrets.", self.crate_dir, ", ".join(others)
             )
 
+    def _validate(self):
+        """Check the crate with rocrate-validator, if it's installed.
+
+        Never raises: the crate is already written, so problems are only logged.
+        """
+        if not self.validation:
+            return
+        try:
+            from .validation import check_crate
+        except ImportError:
+            logger.info("Install flwrcrate[validate] to check the RO-Crate with rocrate-validator.")
+            return
+        try:
+            check_crate(self.crate_dir, self.validation)
+        except Exception as e:
+            logger.warning("Could not validate the RO-Crate: %r", e)
+
     def build(self):
         """Write the RO-Crate. Called automatically on clean exit."""
         if self._built:
@@ -242,6 +265,7 @@ class FLCrateTracker:
         self.capture_path.unlink(missing_ok=True)
         self._warn_about_unrelated_files()
         logger.info("RO-Crate written to %s", self.crate_dir)
+        self._validate()
         return self.crate_dir
 
     # ---- context manager -------------------------------------------------

@@ -35,10 +35,21 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
 
-      - name: Install flwrcrate (with Flower)
+      - name: Install flwrcrate (with Flower and rocrate-validator)
         run: |
           python -m pip install --upgrade pip
-          pip install -e .
+          pip install -e ".[validate]"
+
+      - name: Fill the rocrate-validator cache
+        # Validation reads the JSON-LD contexts and profiles from this cache, so
+        # neither the check after the run nor the step below needs the network.
+        # Fetching them can fail on a network blip, so try up to three times.
+        run: |
+          for i in 1 2 3; do
+            rocrate-validator cache warm -p ro-crate-1.2 -p process-run-crate-0.6 && exit 0
+            sleep 15
+          done
+          exit 1
 
       - name: Fetch the app from the Flower Hub
         working-directory: ${{ runner.temp }}
@@ -58,7 +69,7 @@ jobs:
       - name: Run the federation
         working-directory: ${{ runner.temp }}/${{ matrix.app }}
         run: |
-          rm -rf /tmp/flwrcrate-ro-crate
+          rm -rf /tmp/flwrcrate-ro-crate /tmp/flwrcrate.log
           # flwr run detaches the simulation when there's no TTY, so we kick it
           # off and then poll for the crate within this same step (keeping the
           # step alive so the background sim isn't killed).
@@ -70,18 +81,20 @@ jobs:
             sleep 5
           done
 
-      - name: Validate the generated crate
-        # rocrate-validator needs rich<14, which current Flower cannot share, so it
-        # gets its own virtual environment. The federation has finished by now.
-        # flwrcrate goes in without its dependencies (as in tests.yml), plus
-        # ro-crate-py, so the script can import flwrcrate.validation.
-        # offline=True only reads the validator's cache, so fill it first.
+      - name: Check flwrCrate validated the crate after the run
+        # FLCrateTracker validates the crate right after writing it, and the CI
+        # ServerApp logs that to /tmp/flwrcrate.log. Wait for the result.
         run: |
-          python -m venv /tmp/validator
-          /tmp/validator/bin/pip install "roc-validator>=0.13" "rocrate>=0.15"
-          /tmp/validator/bin/pip install -e . --no-deps
-          /tmp/validator/bin/rocrate-validator cache warm -p ro-crate-1.2 -p process-run-crate-0.5
-          /tmp/validator/bin/python tests/e2e/validate_crate.py \
+          for i in $(seq 1 24); do
+            grep -qs "rocrate-validator found no problems" /tmp/flwrcrate.log && break
+            sleep 5
+          done
+          cat /tmp/flwrcrate.log
+          grep -q "rocrate-validator found no problems" /tmp/flwrcrate.log
+
+      - name: Validate the generated crate
+        run: |
+          python tests/e2e/validate_crate.py \
             /tmp/flwrcrate-ro-crate/ro-crate-metadata.json \
             "${{ matrix.strategy }}" "${{ matrix.framework }}"
 

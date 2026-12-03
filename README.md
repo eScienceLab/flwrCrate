@@ -46,7 +46,8 @@ grep -rn "flwr.serverapp\|strategy.start\|server_fn\|ServerAppComponents" <app>/
 - `flwr.serverapp` **and** `strategy.start` → ✅ compatible
 - `server_fn` or `ServerAppComponents` → ❌ classic API, not supported (yet)
 
-Other requirements: Python ≥ 3.11, `rocrate ≥ 0.15`.
+Other requirements: Python ≥ 3.11, `rocrate ≥ 0.15`, and optionally
+`roc-validator ≥ 0.14` to validate each crate (see [Validation](#validation)).
 
 ## Install
 
@@ -72,6 +73,10 @@ pip install -e .
 Declaring it as a dependency guarantees flwrcrate lands in the same
 environment as your app, and it is reinstalled automatically whenever you
 set the project up in a new environment or on another machine.
+
+To also check each crate with
+[rocrate-validator](https://github.com/crs4/rocrate-validator) after the run,
+depend on `"flwrcrate[validate]>=0.5.0"` instead (see [Validation](#validation)).
 
 For a quick experiment in a scratch environment you can install it
 directly instead:
@@ -192,6 +197,7 @@ as absolute paths.
 | `author` | no | `"Name"` or `{"name": ..., "orcid": ..., "affiliation": ...}` — becomes a `Person` entity (ORCID as `@id`) |
 | `license` | no | License for the crate root, e.g. an SPDX URL `"http://spdx.org/licenses/MIT"` |
 | `agent` | no | Who executed the run, same format as `author`. Defaults to the author |
+| `validation` | no | `"required"` (default) checks the crate after it is written, if the `validate` extra is installed; `"recommended"` also lists suggestions; `None` turns it off. See [Validation](#validation) |
 
 ### Semantic metric identifiers
 
@@ -249,15 +255,35 @@ series.
 
 ### Validation
 
+With the `validate` extra installed (`flwrcrate[validate]`), flwrCrate checks
+each crate right after writing it, using
+[`rocrate-validator`](https://github.com/crs4/rocrate-validator) at the
+REQUIRED level, against the `ro-crate-1.2` and `process-run-crate-0.6`
+profiles. Problems are logged as warnings, with a hint where your settings can
+fix them, such as a missing `license`. Validation never stops a run: the crate
+has already been written.
+
+Pass `validation="recommended"` to also see the profiles' suggestions while
+developing (many are about how flwrCrate itself writes the crate), or
+`validation=None` to skip validation.
+
+The validator needs a few files from the web, such as the RO-Crate JSON-LD
+context, and caches them. flwrCrate lets it go online when it can, and
+otherwise validates from that cache. On a machine without internet access,
+fill the cache once while it is online:
+
+```bash
+rocrate-validator cache warm -p ro-crate-1.2 -p process-run-crate-0.6
+```
+
 Crates declare and validate against **RO-Crate 1.2**: flwrCrate sets the
 version explicitly, so the output does not depend on which `ro-crate-py` is
-installed. The test suite and the end-to-end workflow check generated crates
-with [`rocrate-validator`](https://github.com/crs4/rocrate-validator) at the
-REQUIRED level, against the `ro-crate-1.2` and `process-run-crate-0.5`
-profiles. Process Run Crate 0.5 is based on RO-Crate 1.1, so its inherited
-checks are not reported; the RO-Crate 1.2 check covers the base rules.
-The validator's opt-in extra checks are enabled too; they flag likely mistakes, 
-such as a plain string where a link to another entity was meant.
+installed. Process Run Crate 0.6 also inherits the RO-Crate 1.3 checks, which
+a 1.2 crate can't meet, so its inherited checks are not reported; the RO-Crate
+1.2 check covers the base rules. The validator's opt-in extra checks are
+enabled too; they flag likely mistakes, such as a plain string where a link to
+another entity was meant. The test suite and the end-to-end workflow run the
+same checks on generated crates.
 
 ## Tested with
 
@@ -305,7 +331,7 @@ it produced.
 
 ```bash
 pip install -e ".[dev]"                      # installs pytest + pytest-cov and roc-validator
-rocrate-validator cache warm -p ro-crate-1.2 -p process-run-crate-0.5   # once, for the validation tests
+rocrate-validator cache warm -p ro-crate-1.2 -p process-run-crate-0.6   # once, for the validation tests
 pytest                                        # run the full unit + integration suite
 pytest --cov=flwrcrate --cov-report=term-missing   # with a coverage report
 ```

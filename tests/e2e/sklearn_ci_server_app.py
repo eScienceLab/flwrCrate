@@ -9,8 +9,11 @@ The only differences from a normal integration are CI-friendly fixed absolute
 paths under /tmp — required because Flower runs the ServerApp in a Ray worker
 that doesn't inherit the shell's cwd or environment, so relative paths and env
 vars don't reach it. The workflow copies the app's pyproject.toml to
-/tmp/flcrate_pyproject.toml before running.
+/tmp/flcrate_pyproject.toml before running. flwrCrate's log also goes to
+/tmp/flwrcrate.log, so the workflow can check the crate was validated after the run.
 """
+
+import logging
 
 import joblib
 from flwr.app import ArrayRecord, Context
@@ -25,6 +28,9 @@ from sklearnexample.task import (
 )
 
 app = ServerApp()
+
+logging.getLogger("flwrcrate").setLevel(logging.INFO)
+logging.getLogger("flwrcrate").addHandler(logging.FileHandler("/tmp/flwrcrate.log"))
 
 
 @app.main()
